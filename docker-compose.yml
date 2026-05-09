@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  # PostgreSQL 數據庫
+  postgres:
+    image: postgres:15-alpine
+    container_name: crossborder-db
+    environment:
+      POSTGRES_DB: crossborder_db
+      POSTGRES_USER: crossborder_user
+      POSTGRES_PASSWORD: crossborder_password_123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - crossborder-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crossborder_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 後端應用
+  backend:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    container_name: crossborder-backend
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://crossborder_user:crossborder_password_123@postgres:5432/crossborder_db
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: crossborder_user
+      DB_PASSWORD: crossborder_password_123
+      DB_NAME: crossborder_db
+      JWT_SECRET: your_super_secret_jwt_key_here_change_this
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      CORS_ORIGIN: http://localhost:3001
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - crossborder-network
+    volumes:
+      - ./apps/backend/src:/app/src
+
+  # 前端應用
+  frontend:
+    build:
+      context: ./apps/frontend
+      dockerfile: Dockerfile
+    container_name: crossborder-frontend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:3000
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      NEXT_PUBLIC_APP_NAME: CrossBorder Assistant
+    ports:
+      - "3001:3000"
+    depends_on:
+      - backend
+    networks:
+      - crossborder-network
+
+volumes:
+  postgres_data:
+
+networks:
+  crossborder-network:
+    driver: bridge
